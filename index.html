@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ENTRENADOR DE NOTAS</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#0f172a; --ink:#e5e7eb; --muted:#9fb0c8;
+    --accent:#22c55e; --warn:#ef4444; --chip:#0a1222; --btn-b:#294166;
+  }
+  *{box-sizing:border-box}
+
+  /* Evitar “saltitos” por aparición/desaparición del scroll */
+  html{ scrollbar-gutter: stable both-edges; }
+  body{
+    margin:0; min-height:100vh; overflow-y:scroll;
+    background:radial-gradient(1200px 600px at 60% -10%,#121a33,#070a14 60%),
+               linear-gradient(135deg,#0b1020,#091225);
+    color:var(--ink); font-family:system-ui,Segoe UI,Roboto,Inter,Arial;
+  }
+
+  .wrap{max-width:1080px;margin:24px auto;padding:16px}
+  .top{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;margin-bottom:14px}
+  .title{font-weight:800;font-size:1.1rem;letter-spacing:.04em;text-transform:uppercase}
+
+  /* ===== Menú de niveles personalizado (claro) ===== */
+  .level{position:relative}
+  .level-btn{
+    background:#fff; color:#0f172a; border:1px solid #cbd5e1;
+    border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:600;
+    min-width:250px; display:flex; align-items:center; justify-content:space-between; gap:10px;
+  }
+  .level-btn .label b{font-weight:800}
+  .chev{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #334155}
+  .menu{
+    position:absolute; top:calc(100% + 6px); left:0; z-index:20; display:none;
+    background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:12px;
+    box-shadow:0 12px 32px rgba(0,0,0,.25); min-width:100%;
+  }
+  .menu.open{display:block}
+  .menu button{
+    width:100%; text-align:left; padding:10px 14px; background:transparent; border:0; cursor:pointer;
+  }
+  .menu button:hover{background:#eef2ff}
+  .menu .opt b{font-weight:800}
+  .menu .opt span{font-weight:500; color:#334155}
+
+  .stats{display:flex;gap:8px;flex-wrap:wrap}
+  .stat{background:var(--chip);border:1px solid #1d2a49;border-radius:12px;padding:8px 10px;font-variant-numeric:tabular-nums}
+  .stat b{padding:2px 8px;border-radius:10px;margin-left:8px;background:#101a32;color:#bcd0ff;border:1px solid #23345d}
+  .stat .ok{background:rgba(34,197,94,.15);color:#9ae6b4;border-color:#1f7a4a}
+  .stat .ko{background:rgba(239,68,68,.15);color:#fecaca;border-color:#9b1c1c}
+
+  .panel{background:linear-gradient(180deg,#0e152b,#0a1122);border:1px solid #1b2647;border-radius:18px;padding:16px}
+  .mid{display:grid;grid-template-columns:1fr 260px;gap:16px}
+  .board{background:#0b1328;border:1px solid #1a2647;border-radius:14px;padding:10px;display:flex;align-items:center;justify-content:center;min-height:280px;position:relative}
+  .right{display:flex;flex-direction:column;gap:10px}
+
+  .feedback{min-height:120px;background:#0b1328;border:1px solid #1a2647;border-radius:14px;padding:12px;font-size:.98rem;color:var(--muted)}
+  .timer{display:flex;align-items:center;gap:8px;background:#0b1328;border:1px solid #1a2647;border-radius:14px;padding:10px}
+  .timer b{font-variant-numeric:tabular-nums;font-size:1.15rem}
+  .timer .bar{height:8px;background:#111b39;border:1px solid #203162;border-radius:999px;overflow:hidden;flex:1}
+  .timer .bar > i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#84cc16);width:0%}
+
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{background:#16213a;border:1px solid #2c3f6e;color:#cfe1ff;border-radius:10px;padding:8px 12px;cursor:pointer}
+  .btn.ok{background:#17412c;border-color:#26754d;color:#b9f6d0}
+  .btn.warn{background:#3a1620;border-color:#6e2c3c;color:#ffd0d8}
+
+  .bottom{margin-top:14px}
+  .keys{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+  button.key{background:linear-gradient(180deg,#152038,#0f1a33);border:1px solid var(--btn-b);color:#e7eefc;border-radius:12px;padding:12px 8px;font-weight:700;cursor:pointer;transition:.15s;box-shadow:0 6px 14px rgba(0,0,0,.25)}
+  button.key:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(25%)}
+  button.key:hover:not(:disabled){background:linear-gradient(180deg,#1a2746,#132243);transform:translateY(-1px)}
+  .hint{color:var(--muted);font-size:.9rem;margin-top:10px}
+
+  /* SVG y transiciones */
+  .board svg{display:block; width:100%; max-width:760px; height:auto}
+  .ghost{opacity:.35}
+  .fadeout{opacity:0; transition:opacity .6s ease}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Plano superior -->
+  <div class="top">
+    <div class="title">ENTRENADOR DE NOTAS</div>
+
+    <!-- Menú de niveles (claro) -->
+    <div class="level" id="levelRoot">
+      <button class="level-btn" id="levelBtn" aria-haspopup="listbox" aria-expanded="false">
+        <span class="label"><b>Nivel 1</b> · <span>1 nota</span></span>
+        <i class="chev" aria-hidden="true"></i>
+      </button>
+      <div class="menu" id="levelMenu" role="listbox" aria-label="Seleccionar nivel">
+        <button class="opt" role="option" data-level="1"><b>Nivel 1</b> · <span>1 nota</span></button>
+        <button class="opt" role="option" data-level="2"><b>Nivel 2</b> · <span>2 notas (en orden)</span></button>
+        <button class="opt" role="option" data-level="3"><b>Nivel 3</b> · <span>3 notas + 12s</span></button>
+        <button class="opt" role="option" data-level="4"><b>Nivel 4</b> · <span>Memoria (3 notas)</span></button>
+      </div>
+    </div>
+
+    <!-- Marcadores: sin “Racha” -->
+    <div class="stats">
+      <div class="stat">Aciertos <b class="ok" id="ok">0</b></div>
+      <div class="stat">Errores <b class="ko" id="ko">0</b></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <!-- Plano central -->
+    <div class="mid">
+      <div class="board">
+        <svg id="staff" viewBox="0 0 800 260" aria-label="Pentagrama con clave de sol">
+          <!-- Base de líneas del pentagrama (debajo) -->
+          <g stroke="#9fb0c8" stroke-width="1.2">
+            <line x1="60" y1="80" x2="780" y2="80"/>
+            <line x1="60" y1="104" x2="780" y2="104"/>
+            <line x1="60" y1="128" x2="780" y2="128"/>
+            <line x1="60" y1="152" x2="780" y2="152"/>
+            <line x1="60" y1="176" x2="780" y2="176"/>
+          </g>
+          <!-- Clave y barras de compás -->
+          <text x="30" y="168" font-size="140" fill="#c7d2fe" style="font-family:'Noto Music','Bravura','DejaVu Serif',serif;">𝄞</text>
+          <line x1="60" y1="76" x2="60" y2="180" stroke="#9fb0c8" stroke-width="1.4"/>
+          <line x1="780" y1="76" x2="780" y2="180" stroke="#9fb0c8" stroke-width="2.4"/>
+          <!-- Notas y líneas adicionales -->
+          <g id="notes"></g>
+          <g id="ledgers" stroke="#9fb0c8" stroke-width="1.2"></g>
+          <!-- Líneas del pentagrama por encima para atravesar las notas -->
+          <g id="staff-lines-top" stroke="#9fb0c8" stroke-width="1.2">
+            <line x1="60" y1="80"  x2="780" y2="80"/>
+            <line x1="60" y1="104" x2="780" y2="104"/>
+            <line x1="60" y1="128" x2="780" y2="128"/>
+            <line x1="60" y1="152" x2="780" y2="152"/>
+            <line x1="60" y1="176" x2="780" y2="176"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="right">
+        <div class="feedback" id="feedback">
+          Seleccione un nivel y pulse “Nuevo ejercicio”.
+        </div>
+        <div class="timer">
+          <span style="color:#cbd5e1">Tiempo</span>
+          <b id="time">—</b>
+          <div class="bar"><i id="bar"></i></div>
+        </div>
+        <div class="controls">
+          <button class="btn ok" id="next">Nuevo ejercicio</button>
+          <button class="btn" id="reveal">Mostrar solución</button>
+          <button class="btn warn" id="reset">Reiniciar marcadores</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Plano inferior -->
+    <div class="bottom">
+      <div class="keys" id="keys"></div>
+      <div class="hint">Rango: <b>Do₄ (línea adicional inferior) → Fa₅ (5ª línea)</b>. Se ha dejado espacio inferior extra para etiquetas en notas graves.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ===== Modelo =====
+  const NOTES = [
+    {id:'C4', name:'Do4', step:-2},
+    {id:'D4', name:'Re4', step:-1},
+    {id:'E4', name:'Mi4', step:0},
+    {id:'F4', name:'Fa4', step:1},
+    {id:'G4', name:'Sol4', step:2},
+    {id:'A4', name:'La4', step:3},
+    {id:'B4', name:'Si4', step:4},
+    {id:'C5', name:'Do5', step:5},
+    {id:'D5', name:'Re5', step:6},
+    {id:'E5', name:'Mi5', step:7},
+    {id:'F5', name:'Fa5', step:8},
+  ];
+  const LEVELS = {
+    1: {count:1, time:null, mode:'normal'},
+    2: {count:2, time:null, mode:'normal'},
+    3: {count:3, time:12,  mode:'normal'},
+    4: {count:3, time:5,   mode:'memory'}
+  };
+
+  // ===== Estado =====
+  let ok=0, ko=0;
+  let level=1, currentSeq=[], answerIndex=0;
+  let timer=null, timeLeft=0, timeTotal=0;
+  let previewMode=false;
+
+  // ===== DOM =====
+  const elOK=document.getElementById('ok');
+  const elKO=document.getElementById('ko');
+  const elFeedback=document.getElementById('feedback');
+  const elKeys=document.getElementById('keys');
+  const elNotes=document.getElementById('notes');
+  const elLedgers=document.getElementById('ledgers');
+  const elTime=document.getElementById('time');
+  const elBar=document.getElementById('bar');
+  const btnNext=document.getElementById('next');
+  const btnReveal=document.getElementById('reveal');
+  const btnReset=document.getElementById('reset');
+
+  // Menú de niveles
+  const root=document.getElementById('levelRoot');
+  const btn=document.getElementById('levelBtn');
+  const menu=document.getElementById('levelMenu');
+
+  // ===== Utilidades =====
+  const rnd=n=>Math.floor(Math.random()*n);
+  const choice=a=>a[rnd(a.length)];
+  function uniqueSample(arr,k){
+    const out=[], used=new Set();
+    while(out.length<k){ const i=rnd(arr.length); if(!used.has(i)){used.add(i); out.push(arr[i]);}}
+    return out;
+  }
+  function updateStats(){ elOK.textContent=ok; elKO.textContent=ko; }
+  function disableKeys(flag){ elKeys.querySelectorAll('button').forEach(b=>b.disabled=flag); }
+  function stopTimer(){ if(timer){clearInterval(timer); timer=null;} elTime.textContent='—'; elBar.style.width='0%'; }
+  function startTimer(seconds, onFinish){
+    stopTimer(); if(!seconds) return;
+    timeTotal=seconds; timeLeft=seconds;
+    elBar.style.width='100%'; elBar.style.background='linear-gradient(90deg,#22c55e,#84cc16)';
+    elTime.textContent=timeLeft.toFixed(1)+'s';
+    timer=setInterval(()=>{
+      timeLeft-=0.1;
+      if(timeLeft<=0){ stopTimer(); onFinish&&onFinish(); }
+      else{
+        elTime.textContent=timeLeft.toFixed(1)+'s';
+        const pct=Math.max(0,Math.min(100,(timeLeft/timeTotal)*100));
+        elBar.style.width=pct+'%';
+        if(pct<50) elBar.style.background='linear-gradient(90deg,#f59e0b,#ef4444)';
+      }
+    },100);
+  }
+  function lineSpaceFeedback(step){
+    if(step>=0 && step<=8) return step%2===0?`LÍNEA ${step/2+1}`:`ESPACIO ${Math.ceil(step/2)}`;
+    if(step<0) return step%2===0?`LÍNEA ADICIONAL INFERIOR ${Math.abs(step)/2}`:`ESPACIO ADICIONAL INFERIOR ${Math.ceil(Math.abs(step)/2)}`;
+    if(step>8) return step%2===0?`LÍNEA ADICIONAL SUPERIOR ${(step-8)/2}`:`ESPACIO ADICIONAL SUPERIOR ${Math.ceil((step-8)/2)}`;
+    return '';
+  }
+
+  // ===== Geometría =====
+  const STAFF={left:100,right:760,yE4:176,stepH:12};
+  const yFromStep=step=>STAFF.yE4 - STAFF.stepH*step;
+  function drawLedgersForStep(step,x){
+    if(step<0 && step%2===0){ for(let s=-2;s>=step;s-=2){ const y=yFromStep(s); elLedgers.insertAdjacentHTML('beforeend',`<line x1="${x-18}" y1="${y}" x2="${x+18}" y2="${y}"></line>`); } }
+    if(step>8 && step%2===0){ for(let s=10;s<=step;s+=2){ const y=yFromStep(s); elLedgers.insertAdjacentHTML('beforeend',`<line x1="${x-18}" y1="${y}" x2="${x+18}" y2="${y}"></line>`); } }
+  }
+  function renderSequence(seq,{showLabels=false}={}){
+    elNotes.classList.remove('fadeout'); elLedgers.classList.remove('fadeout');
+    elNotes.innerHTML=''; elLedgers.innerHTML='';
+    const n=seq.length, xs=[];
+    for(let i=0;i<n;i++){ xs.push(STAFF.left + (i+1)*((STAFF.right-STAFF.left)/(n+1))); }
+    seq.forEach((note,i)=>{
+      const x=xs[i], y=yFromStep(note.step);
+      drawLedgersForStep(note.step,x);
+      elNotes.insertAdjacentHTML('beforeend',`
+        <g data-idx="${i}">
+          <ellipse cx="${x}" cy="${y}" rx="11.5" ry="8.5" fill="#0b1020" stroke="#e6edf8" stroke-width="2"/>
+          ${showLabels?`<text x="${x}" y="${y+28}" text-anchor="middle" font-size="13" fill="#a7f3d0">${note.name} · ${lineSpaceFeedback(note.step)}</text>`:''}
+        </g>
+      `);
+    });
+  }
+  function clearNotes(){ elNotes.innerHTML=''; elLedgers.innerHTML=''; }
+  function fadeOutAndClear(){
+    elNotes.classList.add('fadeout'); elLedgers.classList.add('fadeout');
+    const onEnd=()=>{ elNotes.removeEventListener('transitionend', onEnd);
+      clearNotes(); elNotes.classList.remove('fadeout'); elLedgers.classList.remove('fadeout'); };
+    elNotes.addEventListener('transitionend', onEnd);
+    setTimeout(onEnd, 700); // respaldo
+  }
+  function revealSequence(seq){
+    if(!elNotes.querySelector('g')){ renderSequence(seq,{showLabels:true}); return; }
+    elNotes.querySelectorAll('g').forEach((g,i)=>{
+      const ell=g.querySelector('ellipse');
+      const x=ell.getAttribute('cx'), y=parseFloat(ell.getAttribute('cy'));
+      const note=seq[i];
+      if(!g.querySelector('text')){
+        g.insertAdjacentHTML('beforeend',`<text x="${x}" y="${y+28}" text-anchor="middle" font-size="13" fill="#a7f3d0">${note.name} · ${lineSpaceFeedback(note.step)}</text>`);
+      }
+      ell.classList.add('ghost');
+    });
+  }
+
+  // ===== Lógica de ejercicios =====
+  function newExercise(){
+    stopTimer(); previewMode=false;
+    const spec=LEVELS[level];
+    currentSeq = spec.count===1 ? [choice(NOTES)] : uniqueSample(NOTES,spec.count);
+    answerIndex=0;
+
+    if(spec.mode==='memory'){
+      previewMode=true; disableKeys(true);
+      renderSequence(currentSeq,{showLabels:false}); // sin nombres en la vista previa
+      elFeedback.innerHTML=`Vista previa (5 s): memorice las posiciones de las notas.`;
+      startTimer(spec.time, ()=>{
+        fadeOutAndClear();
+        previewMode=false; disableKeys(false);
+        elFeedback.innerHTML=`Ahora responda <b>de memoria</b> en el orden mostrado.`;
+      });
+    }else{
+      renderSequence(currentSeq); disableKeys(false);
+      elFeedback.innerHTML=`Ejercicio preparado. <span class="hint">Notas: ${spec.count}${spec.time?` · Tiempo: ${spec.time}s`:''}</span>`;
+      if(spec.time){
+        startTimer(spec.time, ()=>{
+          ko++; updateStats();
+          elFeedback.innerHTML=`<b>Tiempo agotado.</b> La combinación era: <i>${currentSeq.map(n=>n.name).join(' → ')}</i>.`;
+          revealSequence(currentSeq);
+        });
+      }
+    }
+  }
+
+  function onAnswer(pitchId){
+    if(previewMode || !currentSeq.length) return;
+    const needed=currentSeq[answerIndex];
+    const pressed=NOTES.find(n=>n.id===pitchId);
+
+    if(pitchId===needed.id){
+      elFeedback.innerHTML=`✔ Correcto: <b>${needed.name}</b> — ${lineSpaceFeedback(needed.step)}.`;
+      const g=elNotes.querySelector(`g[data-idx="${answerIndex}"] ellipse`);
+      if(g){ g.setAttribute('stroke','#22c55e'); }
+      answerIndex++;
+      if(answerIndex>=currentSeq.length){
+        ok++; updateStats(); stopTimer();
+        elFeedback.innerHTML+=` <br><b>Secuencia completa.</b> Pulse “Nuevo ejercicio” o cambie de nivel.`;
+      }
+    }else{
+      ko++; updateStats(); stopTimer();
+      elFeedback.innerHTML=`✖ Incorrecto: ha pulsado <b>${pressed.name}</b> (${lineSpaceFeedback(pressed.step)}). `+
+                           `Se esperaba <b>${needed.name}</b> (${lineSpaceFeedback(needed.step)}).`;
+      revealSequence(currentSeq);
+    }
+  }
+
+  // ===== Teclado =====
+  function buildKeys(){
+    elKeys.innerHTML='';
+    NOTES.forEach(n=>{
+      const b=document.createElement('button');
+      b.className='key'; b.textContent=n.name; b.title=`Elegir ${n.name}`;
+      b.addEventListener('click',()=>onAnswer(n.id));
+      elKeys.appendChild(b);
+    });
+  }
+
+  // ===== Menú de niveles (interacción) =====
+  function setLevel(newLevel){
+    level=newLevel;
+    const opt = menu.querySelector(`button[data-level="${newLevel}"]`);
+    if(opt){
+      btn.querySelector('.label').innerHTML = opt.innerHTML;
+    }
+    menu.classList.remove('open'); btn.setAttribute('aria-expanded','false');
+    newExercise();
+  }
+  btn.addEventListener('click', ()=>{
+    const open=menu.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  menu.querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click', ()=> setLevel(parseInt(b.dataset.level,10)));
+  });
+  document.addEventListener('click', (e)=>{
+    if(!root.contains(e.target)){ menu.classList.remove('open'); btn.setAttribute('aria-expanded','false'); }
+  });
+
+  // ===== Botones =====
+  document.getElementById('next').addEventListener('click', newExercise);
+  document.getElementById('reveal').addEventListener('click', ()=>revealSequence(currentSeq));
+  document.getElementById('reset').addEventListener('click', ()=>{
+    ok=0; ko=0; updateStats(); stopTimer();
+    elFeedback.innerHTML='Marcadores reiniciados. Prepare un nuevo ejercicio cuando desee.';
+  });
+
+  // ===== Init =====
+  buildKeys(); updateStats(); newExercise();
+})();
+</script>
+</body>
+</html>
